@@ -144,6 +144,22 @@ def _inspect_tls_certificate(host: str, addresses: list[str]) -> tuple[bool | No
             continue
     return None, None
 
+
+async def _header_only_request(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """Observe an HTTP response without downloading a page or running page code.
+
+    Some servers reject HEAD. In that case, issue a streamed GET with a one-byte
+    range and immediately close it after receiving response headers. This keeps
+    the inspection bounded and never sends the submitted link to a user's browser.
+    """
+    response = await client.head(url)
+    if response.status_code not in {405, 501}:
+        return response
+    request = client.build_request("GET", url, headers={"Range": "bytes=0-0", "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"})
+    response = await client.send(request, stream=True)
+    await response.aclose()
+    return response
+
 async def inspect_url(raw_url: str) -> LinkIntelligence:
     host, canonical = normalize_url(raw_url)
     official = is_official_domain(host)
@@ -156,9 +172,9 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
     age_days: int | None = None
     addresses = await _public_addresses(host)
     if not addresses:
-        notes.append("Destination is not a public resolvable host; server-side redirect checks were not performed.")
+        notes.append("Destination is not a public resolvable host; server-side destination checks were not performed.")
         return LinkIntelligence(canonical_host=host or None, official_domain=official, official_provider=provider, redirect_hosts=redirects, dns_public_resolvable=False, notes=notes)
-    notes.append("Destination resolves to public DNS addresses; no page content was downloaded.")
+    notes.append("Destination resolves to public DNS addresses; server-side checks do not run page code or open the link in your browser.")
     tls_valid: bool | None = None
     tls_expires_on: str | None = None
     if canonical.startswith("https://"):
@@ -170,6 +186,9 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
         else:
             notes.append("HTTPS certificate evidence was unavailable at this time.")
     current = canonical
+    final_host = host
+    http_status: int | None = None
+    content_type: str | None = None
     try:
         async with httpx.AsyncClient(timeout=4, follow_redirects=False, headers={"User-Agent": "VeriSuri-Link-Safety/1.0"}) as client:
             rdap = await client.get(f"https://rdap.org/domain/{host}")
@@ -182,12 +201,19 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
                         notes.append(f"Domain registration evidence: approximately {age_days} day(s) old.")
                         break
             for _ in range(4):
-                response = await client.head(current)
+                response = await _header_only_request(client, current)
+                http_status = response.status_code
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip() or None
                 location = response.headers.get("location")
                 if not location or response.status_code not in (301, 302, 303, 307, 308): break
                 next_url = str(httpx.URL(current).join(location)); next_host, _ = normalize_url(next_url)
                 if not await _public_host(next_host): notes.append("A redirect pointed to a non-public destination and was not followed."); break
                 redirects.append(next_host); current = next_url
+                final_host = next_host
             if redirects: notes.append(f"Server-side redirect inspection found {len(redirects)} redirect hop(s).")
+            if http_status is not None:
+                notes.append(f"Server-side HTTP destination check observed response status {http_status}; no page content or scripts were run.")
+            else:
+                notes.append("Server-side HTTP destination response was unavailable at this time.")
     except (httpx.HTTPError, ValueError): notes.append("Redirect or domain-registration evidence could not be inspected safely at this time.")
-    return LinkIntelligence(canonical_host=host, official_domain=official, official_provider=provider, redirect_hosts=redirects, domain_registered_on=registered_on, domain_age_days=age_days, dns_public_resolvable=True, tls_certificate_valid=tls_valid, tls_certificate_expires_on=tls_expires_on, notes=notes)
+    return LinkIntelligence(canonical_host=host, final_host=final_host, official_domain=official, official_provider=provider, redirect_hosts=redirects, domain_registered_on=registered_on, domain_age_days=age_days, dns_public_resolvable=True, tls_certificate_valid=tls_valid, tls_certificate_expires_on=tls_expires_on, http_response_status=http_status, http_content_type=content_type, notes=notes)

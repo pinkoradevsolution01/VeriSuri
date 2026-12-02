@@ -29,6 +29,7 @@ class HighlightedSignal(BaseModel):
 
 class LinkIntelligence(BaseModel):
     canonical_host: str | None = None
+    final_host: str | None = None
     official_domain: bool = False
     official_provider: str | None = None
     redirect_hosts: list[str] = []
@@ -37,6 +38,8 @@ class LinkIntelligence(BaseModel):
     dns_public_resolvable: bool | None = None
     tls_certificate_valid: bool | None = None
     tls_certificate_expires_on: str | None = None
+    http_response_status: int | None = None
+    http_content_type: str | None = None
     notes: list[str] = []
 
 

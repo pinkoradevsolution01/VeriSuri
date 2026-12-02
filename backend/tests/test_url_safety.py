@@ -60,6 +60,12 @@ class UrlSafetyTests(unittest.TestCase):
         self.assertIn("Server-side redirect inspection changed the destination host", signals)
         self.assertGreaterEqual(score, 42)
 
+    def test_link_intelligence_preserves_live_destination_evidence(self):
+        intelligence = LinkIntelligence(canonical_host="start.example", final_host="final.example", http_response_status=200, http_content_type="text/html")
+        self.assertEqual(intelligence.final_host, "final.example")
+        self.assertEqual(intelligence.http_response_status, 200)
+        self.assertEqual(intelligence.http_content_type, "text/html")
+
     def test_unvalidated_tls_and_non_public_dns_are_risk_signals(self):
         intelligence = LinkIntelligence(canonical_host="example.test", dns_public_resolvable=False, tls_certificate_valid=False)
         signals, score = intelligence_risk_signals(intelligence)
