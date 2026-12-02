@@ -124,4 +124,7 @@ class UrlPhishingModel:
             return None
         if corroborated:
             return probability
-        return min(60, round(probability * 0.60))
+        # A model-only output can prioritise a careful review, but must never
+        # cross the unsafe-action threshold. Confirmed feeds, moderated reports,
+        # or independent technical evidence are required for that conclusion.
+        return min(25, round(probability * 0.25))

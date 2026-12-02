@@ -132,6 +132,8 @@ def _explanations(signals: list[str]) -> list[AssessmentExplanation]:
             category, label, source = "community", "No confirmed community-report match", "VeriSuri moderated community data"
         elif lower.startswith("custom verisuri text model"):
             category, label, source = "model", "Approved text model assessment completed", "Approved VeriSuri model"
+        elif lower.startswith("approved verisuri url model"):
+            category, label, source = "model", "URL-model screening assessment completed", "Approved VeriSuri URL model"
         elif "threat feeds could not" in lower:
             category, label, source = "service", "Live threat feeds were unavailable", "VeriSuri service status"
         explanations.append(AssessmentExplanation(category=category, label=label, detail=signal, source=source))
@@ -142,7 +144,7 @@ def _evidence_confidence(signals: list[str]) -> str:
     evidence = " ".join(signals).casefold()
     if any(marker in evidence for marker in ("phishtank matched", "cert polska matched", "google web risk matched", "confirmed community report")):
         return "high"
-    if any(marker in evidence for marker in ("phishdestroy matched", "phishdestroy found", "external source reported", "approved verisuri", "custom verisuri text model")):
+    if any(marker in evidence for marker in ("phishdestroy matched", "phishdestroy found", "external source reported", "custom verisuri text model")):
         return "moderate"
     return "limited"
 

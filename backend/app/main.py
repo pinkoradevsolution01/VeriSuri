@@ -111,10 +111,11 @@ async def analyze_link(payload: LinkRequest, request: Request) -> Assessment:
         metrics_path=settings.url_model_metrics_path,
     )
     url_model_probability = url_model.predict(canonical_url)
+    model_corroborated = bool(confirmed_url_reports or feed_result.score >= 65)
     model_score = url_model.decision_contribution(
         url_model_probability,
         official_domain=intelligence.official_domain or is_trusted_reference_domain(intelligence.canonical_host or ""),
-        corroborated=bool(confirmed_url_reports or feed_result.score >= 65),
+        corroborated=model_corroborated,
     )
     if model_score is not None:
         signals.append("Approved VeriSuri URL model completed a calibrated screening assessment; model-only outcomes remain cautionary")
@@ -153,7 +154,7 @@ async def analyze_link(payload: LinkRequest, request: Request) -> Assessment:
     engine_version = f"{detector.version}+{url_model.version}" if model_score is not None else detector.version
     if model_score is not None:
         source = f"{source}+approved-url-model"
-    assessment = build_assessment(score, signals, engine_version, source, "link", submitted_url, calibrated_scam_probability=url_model_probability if model_score is not None else None, confidence_basis="Calibrated screening estimate from the approved VeriSuri URL model; independent evidence determines high-confidence results." if model_score is not None else None)
+    assessment = build_assessment(score, signals, engine_version, source, "link", submitted_url, calibrated_scam_probability=url_model_probability if model_score is not None and model_corroborated else None, confidence_basis="Calibrated screening estimate from the approved VeriSuri URL model; independent evidence determines high-confidence results." if model_score is not None and model_corroborated else None)
     assessment.link_intelligence = intelligence
     return assessment
 
