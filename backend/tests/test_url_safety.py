@@ -2,7 +2,7 @@ import unittest
 
 from backend.app.services.rules import message_evidence, url_signals
 from backend.app.schemas import LinkIntelligence
-from backend.app.services.url_intelligence import UrlInputValidationError, extract_url, intelligence_risk_signals, is_official_domain, normalize_url, official_provider_for_host, validate_single_submitted_url
+from backend.app.services.url_intelligence import UrlInputValidationError, extract_url, intelligence_risk_signals, is_official_domain, normalize_url, official_provider_for_host, registrable_domain, validate_single_submitted_url
 from backend.url_validation import url_release_failures
 from backend.app.services.url_model import UrlPhishingModel
 
@@ -25,6 +25,10 @@ class UrlSafetyTests(unittest.TestCase):
         signals, score = url_signals("https://evilbdo.com.ph/login")
         self.assertIn("May imitate a Philippine financial brand", signals)
         self.assertGreaterEqual(score, 38)
+
+    def test_rdap_uses_a_registrable_domain_not_a_www_subdomain(self):
+        self.assertEqual(registrable_domain("www.pddact.com"), "pddact.com")
+        self.assertEqual(registrable_domain("login.bank.example.com.ph"), "example.com.ph")
 
     def test_flags_new_scam_style_url_without_a_feed_match(self):
         signals, score = url_signals("https://gca5h-security.top/verify?redirect=https%3A%2F%2Fexample.com")

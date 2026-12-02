@@ -16,6 +16,7 @@ OFFICIAL_PROVIDER_DOMAINS: dict[str, tuple[str, ...]] = {
 }
 OFFICIAL_DOMAINS = tuple(domain for domains in OFFICIAL_PROVIDER_DOMAINS.values() for domain in domains)
 TRUSTED_REFERENCE_DOMAINS = ("google.com", "googleusercontent.com", "microsoft.com", "apple.com", "github.com")
+MULTI_LABEL_PUBLIC_SUFFIXES = {"com.ph", "net.ph", "org.ph", "gov.ph", "edu.ph", "co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au"}
 URL_IN_TEXT = re.compile(r"https?://[^\s<>\"']+|www\.[^\s<>\"']+", re.IGNORECASE)
 
 
@@ -70,6 +71,21 @@ def official_provider_for_host(host: str) -> str | None:
 def is_trusted_reference_domain(host: str) -> bool:
     """Known neutral platforms are excluded from lexical-model-only risk scoring."""
     return any(host == domain or host.endswith(f".{domain}") for domain in TRUSTED_REFERENCE_DOMAINS)
+
+
+def registrable_domain(host: str) -> str:
+    """Return the domain to query with RDAP, not an arbitrary subdomain.
+
+    This intentionally handles the public suffixes relevant to VeriSuri's
+    Philippine focus without pretending to be a complete public-suffix parser.
+    """
+    labels = [label for label in host.casefold().rstrip(".").split(".") if label]
+    if len(labels) < 2:
+        return host.casefold().rstrip(".")
+    suffix = ".".join(labels[-2:])
+    if suffix in MULTI_LABEL_PUBLIC_SUFFIXES and len(labels) >= 3:
+        return ".".join(labels[-3:])
+    return suffix
 
 def normalize_url(value: str) -> tuple[str, str]:
     raw = normalise_copied_url(value)
@@ -191,14 +207,15 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
     content_type: str | None = None
     try:
         async with httpx.AsyncClient(timeout=4, follow_redirects=False, headers={"User-Agent": "VeriSuri-Link-Safety/1.0"}) as client:
-            rdap = await client.get(f"https://rdap.org/domain/{host}")
+            rdap_target = registrable_domain(host)
+            rdap = await client.get(f"https://rdap.org/domain/{rdap_target}")
             if rdap.status_code == 200:
                 for event in rdap.json().get("events", []):
                     if event.get("eventAction") == "registration" and isinstance(event.get("eventDate"), str):
                         registered = datetime.fromisoformat(event["eventDate"].replace("Z", "+00:00"))
                         registered_on = registered.date().isoformat()
                         age_days = max(0, (datetime.now(UTC) - registered.astimezone(UTC)).days)
-                        notes.append(f"Domain registration evidence: approximately {age_days} day(s) old.")
+                        notes.append(f"Domain registration evidence for {rdap_target}: approximately {age_days} day(s) old.")
                         break
             for _ in range(4):
                 response = await _header_only_request(client, current)
