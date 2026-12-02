@@ -18,6 +18,13 @@ OFFICIAL_DOMAINS = tuple(domain for domains in OFFICIAL_PROVIDER_DOMAINS.values(
 TRUSTED_REFERENCE_DOMAINS = ("google.com", "googleusercontent.com", "microsoft.com", "apple.com", "github.com")
 MULTI_LABEL_PUBLIC_SUFFIXES = {"com.ph", "net.ph", "org.ph", "gov.ph", "edu.ph", "co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au"}
 URL_IN_TEXT = re.compile(r"https?://[^\s<>\"']+|www\.[^\s<>\"']+", re.IGNORECASE)
+DOWNLOAD_FILE_TYPES = {
+    "android-app": (".apk", ".xapk", ".apks"),
+    "executable": (".exe", ".msi", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".scr"),
+    "archive": (".zip", ".rar", ".7z", ".iso"),
+}
+ANDROID_PACKAGE_CONTENT_TYPES = {"application/vnd.android.package-archive", "application/x-android-package-archive"}
+EXECUTABLE_CONTENT_TYPES = {"application/x-msdownload", "application/x-dosexec", "application/x-apple-diskimage"}
 
 
 class UrlInputValidationError(ValueError):
@@ -130,6 +137,12 @@ def intelligence_risk_signals(intelligence: LinkIntelligence) -> tuple[list[str]
     if intelligence.redirect_hosts and any(host != intelligence.canonical_host for host in intelligence.redirect_hosts):
         signals.append("Server-side redirect inspection changed the destination host")
         score = max(score, 35)
+    if intelligence.download_file_type in {"android-app", "executable"}:
+        signals.append(f"Server response offers a downloadable {intelligence.download_file_type.replace('-', ' ')}")
+        score = max(score, 65)
+    elif intelligence.response_offers_download:
+        signals.append("Server response offers a downloadable file")
+        score = max(score, 42)
     return signals, score
 
 async def _public_addresses(host: str) -> list[str]:
@@ -176,6 +189,22 @@ async def _header_only_request(client: httpx.AsyncClient, url: str) -> httpx.Res
     await response.aclose()
     return response
 
+
+def _download_evidence(response: httpx.Response, content_type: str | None) -> tuple[bool, str | None]:
+    """Classify response headers only; never download or execute a submitted file."""
+    disposition = response.headers.get("content-disposition", "").casefold()
+    filename_match = re.search(r"filename\*?=(?:UTF-8''|\")?([^;\"]+)", disposition, re.IGNORECASE)
+    filename = filename_match.group(1).strip().strip("'\"") if filename_match else ""
+    file_type = next(
+        (kind for kind, suffixes in DOWNLOAD_FILE_TYPES.items() if any(filename.endswith(suffix) for suffix in suffixes)),
+        None,
+    )
+    if content_type in ANDROID_PACKAGE_CONTENT_TYPES:
+        file_type = "android-app"
+    elif content_type in EXECUTABLE_CONTENT_TYPES:
+        file_type = "executable"
+    return "attachment" in disposition or file_type is not None, file_type
+
 async def inspect_url(raw_url: str) -> LinkIntelligence:
     host, canonical = normalize_url(raw_url)
     official = is_official_domain(host)
@@ -205,6 +234,8 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
     final_host = host
     http_status: int | None = None
     content_type: str | None = None
+    offers_download: bool | None = None
+    download_file_type: str | None = None
     try:
         async with httpx.AsyncClient(timeout=4, follow_redirects=False, headers={"User-Agent": "VeriSuri-Link-Safety/1.0"}) as client:
             rdap_target = registrable_domain(host)
@@ -223,7 +254,8 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
             for _ in range(4):
                 response = await _header_only_request(client, current)
                 http_status = response.status_code
-                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip() or None
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().casefold() or None
+                offers_download, download_file_type = _download_evidence(response, content_type)
                 location = response.headers.get("location")
                 if not location or response.status_code not in (301, 302, 303, 307, 308): break
                 next_url = str(httpx.URL(current).join(location)); next_host, _ = normalize_url(next_url)
@@ -233,7 +265,12 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
             if redirects: notes.append(f"Server-side redirect inspection found {len(redirects)} redirect hop(s).")
             if http_status is not None:
                 notes.append(f"Server-side HTTP destination check observed response status {http_status}; no page content or scripts were run.")
+                if offers_download:
+                    if download_file_type in {"android-app", "executable"}:
+                        notes.append(f"Response headers indicate a downloadable {download_file_type.replace('-', ' ')}. VeriSuri did not download or inspect the file.")
+                    else:
+                        notes.append("Response headers indicate a downloadable file. VeriSuri did not download or inspect the file.")
             else:
                 notes.append("Server-side HTTP destination response was unavailable at this time.")
     except (httpx.HTTPError, ValueError): notes.append("Redirect or domain-registration evidence could not be inspected safely at this time.")
-    return LinkIntelligence(canonical_host=host, final_host=final_host, official_domain=official, official_provider=provider, redirect_hosts=redirects, domain_registered_on=registered_on, domain_age_days=age_days, dns_public_resolvable=True, tls_certificate_valid=tls_valid, tls_certificate_expires_on=tls_expires_on, http_response_status=http_status, http_content_type=content_type, notes=notes)
+    return LinkIntelligence(canonical_host=host, final_host=final_host, official_domain=official, official_provider=provider, redirect_hosts=redirects, domain_registered_on=registered_on, domain_age_days=age_days, dns_public_resolvable=True, tls_certificate_valid=tls_valid, tls_certificate_expires_on=tls_expires_on, http_response_status=http_status, http_content_type=content_type, response_offers_download=offers_download, download_file_type=download_file_type, notes=notes)

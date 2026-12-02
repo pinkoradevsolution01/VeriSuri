@@ -1,8 +1,9 @@
 import unittest
+import httpx
 
 from backend.app.services.rules import message_evidence, url_signals
 from backend.app.schemas import LinkIntelligence
-from backend.app.services.url_intelligence import UrlInputValidationError, extract_url, intelligence_risk_signals, is_official_domain, normalize_url, official_provider_for_host, registrable_domain, validate_single_submitted_url
+from backend.app.services.url_intelligence import UrlInputValidationError, _download_evidence, extract_url, intelligence_risk_signals, is_official_domain, normalize_url, official_provider_for_host, registrable_domain, validate_single_submitted_url
 from backend.url_validation import url_release_failures
 from backend.app.services.url_model import UrlPhishingModel
 
@@ -65,10 +66,23 @@ class UrlSafetyTests(unittest.TestCase):
         self.assertGreaterEqual(score, 42)
 
     def test_link_intelligence_preserves_live_destination_evidence(self):
-        intelligence = LinkIntelligence(canonical_host="start.example", final_host="final.example", http_response_status=200, http_content_type="text/html")
+        intelligence = LinkIntelligence(canonical_host="start.example", final_host="final.example", http_response_status=200, http_content_type="text/html", response_offers_download=True, download_file_type="android-app")
         self.assertEqual(intelligence.final_host, "final.example")
         self.assertEqual(intelligence.http_response_status, 200)
         self.assertEqual(intelligence.http_content_type, "text/html")
+        self.assertTrue(intelligence.response_offers_download)
+
+    def test_android_app_download_headers_are_high_risk_evidence(self):
+        intelligence = LinkIntelligence(canonical_host="download.example", response_offers_download=True, download_file_type="android-app")
+        signals, score = intelligence_risk_signals(intelligence)
+        self.assertIn("Server response offers a downloadable android app", signals)
+        self.assertGreaterEqual(score, 65)
+
+    def test_attachment_headers_are_classified_without_downloading_the_file(self):
+        response = httpx.Response(200, headers={"content-disposition": 'attachment; filename="update.apk"'})
+        offered, file_type = _download_evidence(response, "application/octet-stream")
+        self.assertTrue(offered)
+        self.assertEqual(file_type, "android-app")
 
     def test_unvalidated_tls_and_non_public_dns_are_risk_signals(self):
         intelligence = LinkIntelligence(canonical_host="example.test", dns_public_resolvable=False, tls_certificate_valid=False)

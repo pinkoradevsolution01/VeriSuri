@@ -40,6 +40,8 @@ class LinkIntelligence(BaseModel):
     tls_certificate_expires_on: str | None = None
     http_response_status: int | None = None
     http_content_type: str | None = None
+    response_offers_download: bool | None = None
+    download_file_type: str | None = None
     notes: list[str] = []
 
 
