@@ -269,6 +269,14 @@ class SupabaseRepository:
                 if structured_response.is_success:
                     structured = {str(row["id"]): row for row in structured_response.json()}
 
+                # Local incident patterns are optional structured metadata. Keep
+                # this separate so older Supabase projects can still load their
+                # moderation queue before running the new migration.
+                incident_patterns: dict[str, str] = {}
+                incident_pattern_response = await client.get(f"{self.url}/rest/v1/scam_reports", headers=headers, params={"select": "id,incident_pattern", "id": f"in.({ids})"})
+                if incident_pattern_response.is_success:
+                    incident_patterns = {str(row["id"]): str(row.get("incident_pattern") or "none") for row in incident_pattern_response.json()}
+
                 patterns: dict[str, str] = {}
                 pattern_response = await client.get(f"{self.url}/rest/v1/report_url_patterns", headers=headers, params={"select": "report_id,pattern", "report_id": f"in.({ids})", "status": "eq.pending"})
                 if pattern_response.is_success:
@@ -289,7 +297,7 @@ class SupabaseRepository:
                         "amount_range": extra.get("amount_range", "not_stated"), "incident_channel": extra.get("incident_channel", "other"),
                         "redacted_evidence": extra.get("redacted_evidence"), "duplicate_count": extra.get("duplicate_count", 0), "duplicate_of": extra.get("duplicate_of"),
                         "privacy_notice_version": extra.get("privacy_notice_version", "not recorded"), "training_consent": extra.get("training_consent", False),
-                        "risk_pattern": patterns.get(str(report["id"]), "none"),
+                        "risk_pattern": patterns.get(str(report["id"]), incident_patterns.get(str(report["id"]), "none")),
                         "reported_entities": entities.get(str(report["id"]), []), "training_examples": training.get(str(report["id"]), []),
                     })
                 return output
@@ -343,11 +351,21 @@ class SupabaseRepository:
                 if structured_response.is_success:
                     structured = {str(row["id"]): row for row in structured_response.json()}
 
+                incident_patterns: dict[str, str] = {}
+                incident_pattern_response = await client.get(
+                    f"{self.url}/rest/v1/scam_reports",
+                    headers=headers,
+                    params={"select": "id,incident_pattern", "id": f"in.({ids})"},
+                )
+                if incident_pattern_response.is_success:
+                    incident_patterns = {str(row["id"]): str(row.get("incident_pattern") or "none") for row in incident_pattern_response.json()}
+
                 return [{
                     **report,
                     "scam_type": structured.get(str(report["id"]), {}).get("scam_type", "other"),
                     "payment_provider": structured.get(str(report["id"]), {}).get("payment_provider", "not_applicable"),
                     "incident_channel": structured.get(str(report["id"]), {}).get("incident_channel", "other"),
+                    "risk_pattern": incident_patterns.get(str(report["id"]), "none"),
                     "public_contributor_opt_in": structured.get(str(report["id"]), {}).get("public_contributor_opt_in", False),
                     "reported_entities": entities.get(str(report["id"]), []),
                 } for report in reports]
@@ -449,6 +467,16 @@ class SupabaseRepository:
                     "public_reference": self.public_reference(report["entity_type"], report["entity_value"]) if publish_contributor else None,
                 }
                 await client.patch(f"{self.url}/rest/v1/scam_reports?id=eq.{report_id}", headers={**headers, "Prefer": "return=minimal"}, json=structured)
+
+                # This taxonomy helps moderators track local trends (for
+                # example fake jobs or mule-account recruitment). It is not
+                # public, does not expose an identifier, and does not influence
+                # matching until the entire report has been confirmed.
+                await client.patch(
+                    f"{self.url}/rest/v1/scam_reports?id=eq.{report_id}",
+                    headers={**headers, "Prefer": "return=minimal"},
+                    json={"incident_pattern": report.get("risk_pattern", "none")},
+                )
 
                 # Consent is opt-in. If the training queue migration is present,
                 # retain the separate redacted sample for moderator approval only.

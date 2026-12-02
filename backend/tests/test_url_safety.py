@@ -43,6 +43,20 @@ class UrlSafetyTests(unittest.TestCase):
         self.assertEqual(signals, [])
         self.assertEqual(score, 0)
 
+    def test_local_taglish_scam_patterns_are_explainable(self):
+        signals, score, _ = message_evidence("WFH job offer ito. Magbayad muna ng registration fee para ma-process ang application.")
+        self.assertIn("May be a fake job offer requesting an upfront fee", signals)
+        self.assertGreaterEqual(score, 24)
+
+        signals, score, _ = message_evidence("Pahiram ng GCash account mo, may commission sa bawat cash out.")
+        self.assertIn("May be a mule-account recruitment attempt", signals)
+        self.assertGreaterEqual(score, 26)
+
+    def test_taglish_app_download_safety_advice_is_not_flagged(self):
+        signals, score, _ = message_evidence("Huwag mag-download ng APK mula sa unknown link o website.")
+        self.assertEqual(signals, [])
+        self.assertEqual(score, 0)
+
     def test_search_query_keywords_do_not_become_a_url_lure_signal(self):
         signals, score = url_signals("https://www.google.com/search?q=account+verification")
         self.assertNotIn("URL path or query contains account or reward lure terms", signals)

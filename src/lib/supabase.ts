@@ -219,7 +219,7 @@ export type ReportSubmission = {
   amountRange?: 'under_1000' | '1000_4999' | '5000_19999' | '20000_99999' | '100000_plus' | 'not_stated'
   incidentAt?: string
   incidentChannel?: 'sms' | 'messaging_app' | 'social_media' | 'email' | 'call' | 'website' | 'marketplace' | 'other'
-  riskPattern?: 'none' | 'unsolicited_app_download'
+  riskPattern?: 'none' | 'mule_account' | 'fake_job_offer' | 'lending_scam' | 'delivery_fee_scam' | 'unsolicited_app_download'
   redactedEvidence?: string
   privacyNoticeVersion: string
   acknowledgesSafeSubmission: boolean
@@ -242,14 +242,14 @@ export type ModerationReport = {
   duplicate_of: string | null
   privacy_notice_version: string
   training_consent: boolean
-  risk_pattern: 'none' | 'unsolicited_app_download'
+  risk_pattern: 'none' | 'mule_account' | 'fake_job_offer' | 'lending_scam' | 'delivery_fee_scam' | 'unsolicited_app_download'
   reported_entities: { entity_type: ReportEntityType; entity_last4: string | null }[]
   training_examples: { id: string; text_redacted: string; status: string }[]
 }
 
 export type ModeratedAlertDraft = { title: string; summary: string; severity: 'low' | 'medium' | 'high'; sourceName: string; sourceUrl: string; affectedPlatform: string; region?: string; reviewAt: string; expiresAt: string }
 export type ModerationAlert = ModeratedAlertDraft & { id: string; status: 'pending'; created_at: string }
-export type MyReport = { id: string; status: 'pending' | 'confirmed' | 'rejected'; created_at: string; reviewed_at: string | null; scam_type: string; payment_provider: string; incident_channel: string; public_contributor_opt_in: boolean; reported_entities: { entity_type: ReportEntityType; entity_last4: string | null }[] }
+export type MyReport = { id: string; status: 'pending' | 'confirmed' | 'rejected'; created_at: string; reviewed_at: string | null; scam_type: string; payment_provider: string; incident_channel: string; risk_pattern: 'none' | 'mule_account' | 'fake_job_offer' | 'lending_scam' | 'delivery_fee_scam' | 'unsolicited_app_download'; public_contributor_opt_in: boolean; reported_entities: { entity_type: ReportEntityType; entity_last4: string | null }[] }
 export type EvidenceVaultItem = { id: string; item_type: 'screenshot' | 'transaction_reference' | 'note'; filename: string | null; transaction_reference: string | null; occurred_at: string | null; note: string | null; created_at: string }
 
 export async function submitScamReport(submission: ReportSubmission) {

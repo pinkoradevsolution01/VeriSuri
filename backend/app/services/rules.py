@@ -13,9 +13,18 @@ SCAM_PATTERNS: list[tuple[re.Pattern[str], str, int]] = [
     (re.compile(r"\b(agad|ngayon na|madaliin|asap|within \d+ (minuto|oras))\b", re.I), "Uses Filipino/Taglish urgency", 17),
     (re.compile(r"\b(nanalo|napanalunan|premyo|libreng pera|cashback)\b", re.I), "Uses a Filipino prize or reward lure", 15),
     (re.compile(r"\b(i-click|pindutin|buksan)\b.{0,45}\b(link|dito)\b", re.I), "Directs the recipient to a link in Filipino/Taglish", 14),
+    (re.compile(r"\b(job|trabaho|hiring|wfh|work\s+from\s+home)\b.{0,100}\b(registration|application|processing|training|placement)\s*(?:fee|bayad)\b|\b(job|trabaho|hiring|wfh|work\s+from\s+home)\b.{0,100}\bbayad\s+muna\b", re.I), "May be a fake job offer requesting an upfront fee", 24),
+    (re.compile(r"\b(loan|utang|pautang|cash\s*loan)\b.{0,100}\b(processing|release|approval|insurance|service)\s*(?:fee|bayad)\b|\b(loan|utang|pautang|cash\s*loan)\b.{0,100}\bbayad\s+muna\b", re.I), "May be a lending scam requesting an upfront fee", 24),
+    (re.compile(r"\b(pahiram|rentahan|renta|gamitin|use)\b.{0,60}\b(gcash|maya|bank|account|e-?wallet)\b.{0,100}\b(commission|kita|cash\s*out|receive|tanggap)\b", re.I), "May be a mule-account recruitment attempt", 26),
+    (re.compile(r"\b(parcel|package|delivery|lalamove|j\s*&?\s*t|jnt|rider)\b.{0,100}\b(customs|redelivery|shipping|delivery)\s*(?:fee|bayad)\b|\b(parcel|package|delivery|lalamove|j\s*&?\s*t|jnt|rider)\b.{0,100}\bbayad\s+muna\b", re.I), "May be a delivery-fee scam", 18),
+    (re.compile(r"\b(download|i-download|install|i-install)\b.{0,100}\b(apk|xapk|app)\b.{0,80}\b(link|browser|website|outside|unofficial|unknown)\b", re.I), "Requests an app download from an unverified source", 28),
 ]
 SUSPICIOUS_TLDS = {"xyz", "top", "click", "live", "shop", "site", "info", "buzz"}
-BRAND_TERMS = {"gcash", "maya", "bpi", "bdo", "metrobank", "unionbank", "paymaya"}
+BRAND_TERMS = {
+    "gcash", "maya", "paymaya", "bpi", "bdo", "metrobank", "unionbank", "gotyme",
+    "securitybank", "landbank", "pnb", "rcbc", "chinabank", "eastwest", "psbank", "cimb",
+    "seabank", "tonik",
+}
 URL_SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "shorturl.at", "tiny.one"}
 URL_LURE_TERMS = {"login", "verify", "verification", "secure", "activate", "claim", "reward", "credit", "limit", "otp"}
 SAFETY_ADVICE_NEGATION = re.compile(r"\b(?:huwag|wag|don't|do\s+not|never)\b", re.I)

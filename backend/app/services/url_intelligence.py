@@ -12,6 +12,9 @@ OFFICIAL_PROVIDER_DOMAINS: dict[str, tuple[str, ...]] = {
     "GCash": ("gcash.com",), "Maya": ("maya.ph",), "BDO": ("bdo.com.ph",),
     "BPI": ("bpi.com.ph",), "Metrobank": ("metrobank.com.ph",), "UnionBank": ("unionbankph.com",),
     "GoTyme Bank": ("gotyme.com.ph",), "Security Bank": ("securitybank.com",), "LANDBANK": ("landbank.com",),
+    "PNB": ("pnb.com.ph",), "RCBC": ("rcbc.com",), "China Bank": ("chinabank.ph",),
+    "EastWest Bank": ("eastwestbanker.com",), "PSBank": ("psbank.com.ph",), "CIMB Bank PH": ("cimbbank.com.ph",),
+    "SeaBank": ("seabank.ph",), "Tonik Bank": ("tonikbank.com",),
     "Globe": ("globe.com.ph",), "Smart / TNT": ("smart.com.ph",), "DITO": ("dito.ph",),
 }
 OFFICIAL_DOMAINS = tuple(domain for domains in OFFICIAL_PROVIDER_DOMAINS.values() for domain in domains)
