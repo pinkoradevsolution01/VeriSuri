@@ -146,7 +146,7 @@ function SaasOverview({ navigate, member, userEmail, subscription, choosePlan, p
 Overview = SaasOverview
 
 function Brand() { return <span className="brand"><span className="brand-mark"><ShieldCheck size={24} /></span><span>Veri<span>Suri</span></span></span> }
-function Score({ assessment }: { assessment: Assessment }) {
+function Score({ assessment, context }: { assessment: Assessment; context: 'pay' | 'message' | 'link' | 'reports' }) {
   const tone = assessment.level === 'high' ? 'high' : 'medium'
   return <>
     <section className={`result-card ${tone}`}>
@@ -162,7 +162,7 @@ function Score({ assessment }: { assessment: Assessment }) {
       <p className="assessment-disclaimer">Safety screening only — verify independently. A score is not a guarantee or an accusation.</p>
     </section>
     <p className="assessment-disclaimer required-verification">{assessment.verification_message}</p>
-    <SafetyActionPlan tone={tone} />
+    <SafetyActionPlan tone={tone} context={context === 'pay' ? 'payment' : context === 'reports' ? 'report' : context} />
   </>
 }
 
@@ -217,7 +217,7 @@ function Tool({ type, navigate }: { type: 'pay' | 'message' | 'link' | 'reports'
     <div className="field message-field"><textarea id="check-value" rows={type === 'message' ? 6 : 2} value={value} onChange={event => setValue(event.target.value)} placeholder={placeholder} /><button onClick={run} aria-label="Run check" disabled={loading}><Search /></button></div>
     <button className="primary-action" onClick={run} disabled={loading}>{loading ? 'Checking...' : type === 'reports' ? 'Search scam reports' : 'Run safety check'} <ChevronRight size={18} /></button>
     {notice && <p className="form-error">{notice}</p>}
-    {result && <><Score assessment={result} /><AssessmentExplainability explanations={result.explanations ?? []} /><ScreeningEvidence highlights={result.highlights ?? []} probability={result.calibrated_scam_probability ?? null} basis={result.confidence_basis ?? null} link={result.link_intelligence ?? null} /><section className="signal-list"><h3>Technical signals</h3>{result.signals.map(signal => <p key={signal}><TriangleAlert />{signal}</p>)}</section></>}
+    {result && <><Score assessment={result} context={type} /><AssessmentExplainability explanations={result.explanations ?? []} /><ScreeningEvidence highlights={result.highlights ?? []} probability={result.calibrated_scam_probability ?? null} basis={result.confidence_basis ?? null} link={result.link_intelligence ?? null} /><section className="signal-list"><h3>Technical signals</h3>{result.signals.map(signal => <p key={signal}><TriangleAlert />{signal}</p>)}</section></>}
   </main>
 }
 
