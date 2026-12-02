@@ -39,6 +39,11 @@ class ReportMatchingTests(unittest.TestCase):
             "bdoph.me/?credit.card.invitation-offer.until-10/27/2026",
         )
 
+    def test_url_pattern_uses_only_a_normalized_host_for_hashing(self):
+        host = SupabaseRepository.url_pattern_host("https://www.example.com/download/app.apk?campaign=private")
+        self.assertEqual(host, "www.example.com")
+        self.assertNotEqual(SupabaseRepository.identifier_hash(host or ""), SupabaseRepository.identifier_hash("https://www.example.com/download/app.apk?campaign=private"))
+
 
 if __name__ == "__main__":
     unittest.main()

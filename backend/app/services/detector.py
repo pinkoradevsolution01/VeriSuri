@@ -175,7 +175,7 @@ def _explanations(signals: list[str]) -> list[AssessmentExplanation]:
 
 def _evidence_confidence(signals: list[str]) -> str:
     evidence = " ".join(signals).casefold()
-    if any(marker in evidence for marker in ("phishtank matched", "cert polska matched", "google web risk matched", "confirmed community report")):
+    if any(marker in evidence for marker in ("phishtank matched", "cert polska matched", "google web risk matched", "confirmed community report", "moderator-confirmed unsolicited app-download")):
         return "high"
     if any(marker in evidence for marker in ("phishdestroy matched", "phishdestroy found", "external source reported", "custom verisuri text model")):
         return "moderate"

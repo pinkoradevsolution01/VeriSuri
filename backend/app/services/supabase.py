@@ -108,6 +108,17 @@ class SupabaseRepository:
                 return "Submitted URL (redacted preview)"
         return f"{entity_type.replace('_', ' ').title()} ending {clean[-4:]}"
 
+    @staticmethod
+    def url_pattern_host(value: str) -> str | None:
+        """Extract a host for private pattern matching; never persist the raw URL."""
+        try:
+            submitted = SupabaseRepository.extract_reported_identifier("url", value)
+            parsed = urlsplit(submitted if "://" in submitted else f"https://{submitted}")
+            host = (parsed.hostname or "").casefold().rstrip(".")
+            return host.encode("idna").decode("ascii") if host else None
+        except (UnicodeError, ValueError):
+            return None
+
     async def profile_display_name(self, user_id: str) -> str | None:
         if not self.enabled:
             return None
@@ -175,6 +186,26 @@ class SupabaseRepository:
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return None
 
+    async def confirmed_url_pattern(self, host: str) -> str | None:
+        """Return a moderator-confirmed host behaviour pattern, never raw report data."""
+        if not self.enabled or not host:
+            return None
+        headers = {"apikey": self.key or "", "Authorization": f"Bearer {self.key or ''}"}
+        params = {
+            "select": "pattern",
+            "host_hash": f"eq.{self.identifier_hash(host)}",
+            "status": "eq.confirmed",
+            "limit": "1",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                response = await client.get(f"{self.url}/rest/v1/report_url_patterns", headers=headers, params=params)
+                response.raise_for_status()
+                rows = response.json()
+                return str(rows[0]["pattern"]) if rows else None
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return None
+
     async def user_id_from_access_token(self, access_token: str | None) -> str | None:
         if not self.enabled or not access_token:
             return None
@@ -238,6 +269,11 @@ class SupabaseRepository:
                 if structured_response.is_success:
                     structured = {str(row["id"]): row for row in structured_response.json()}
 
+                patterns: dict[str, str] = {}
+                pattern_response = await client.get(f"{self.url}/rest/v1/report_url_patterns", headers=headers, params={"select": "report_id,pattern", "report_id": f"in.({ids})", "status": "eq.pending"})
+                if pattern_response.is_success:
+                    patterns = {str(row["report_id"]): str(row["pattern"]) for row in pattern_response.json()}
+
                 training: dict[str, list[dict]] = {}
                 training_response = await client.get(f"{self.url}/rest/v1/training_examples", headers=headers, params={"select": "id,report_id,text_redacted,status", "report_id": f"in.({ids})"})
                 if training_response.is_success:
@@ -253,6 +289,7 @@ class SupabaseRepository:
                         "amount_range": extra.get("amount_range", "not_stated"), "incident_channel": extra.get("incident_channel", "other"),
                         "redacted_evidence": extra.get("redacted_evidence"), "duplicate_count": extra.get("duplicate_count", 0), "duplicate_of": extra.get("duplicate_of"),
                         "privacy_notice_version": extra.get("privacy_notice_version", "not recorded"), "training_consent": extra.get("training_consent", False),
+                        "risk_pattern": patterns.get(str(report["id"]), "none"),
                         "reported_entities": entities.get(str(report["id"]), []), "training_examples": training.get(str(report["id"]), []),
                     })
                 return output
@@ -330,6 +367,11 @@ class SupabaseRepository:
                 if not reviewed.json():
                     return False
                 await client.patch(f"{self.url}/rest/v1/reported_entities?report_id=eq.{report_id}&status=eq.pending", headers={**headers, "Prefer": "return=minimal"}, json={"status": status})
+                await client.patch(
+                    f"{self.url}/rest/v1/report_url_patterns?report_id=eq.{report_id}&status=eq.pending",
+                    headers={**headers, "Prefer": "return=minimal"},
+                    json={"status": status, "confirmed_by": moderator_id if status == "confirmed" else None, "confirmed_at": datetime.now(UTC).isoformat() if status == "confirmed" else None},
+                )
                 await client.post(f"{self.url}/rest/v1/moderation_actions", headers={**headers, "Prefer": "return=minimal"}, json={"report_id": report_id, "moderator_id": moderator_id, "action": status, "reason": reason.strip() or None})
                 await client.patch(f"{self.url}/rest/v1/training_examples?report_id=eq.{report_id}&status=eq.pending", headers={**headers, "Prefer": "return=minimal"}, json={"status": "approved" if status == "confirmed" else "rejected", "reviewed_by": moderator_id, "reviewed_at": datetime.now(UTC).isoformat()})
                 await client.post(f"{self.url}/rest/v1/audit_logs", headers={**headers, "Prefer": "return=minimal"}, json={"actor_id": moderator_id, "action": "report_moderated", "resource_type": "scam_report", "resource_id": report_id, "metadata": {"status": status}})
@@ -376,6 +418,19 @@ class SupabaseRepository:
                 }
                 entity_response = await client.post(f"{self.url}/rest/v1/reported_entities", headers=headers, json=entity)
                 entity_response.raise_for_status()
+
+                # A reporter may flag an unsolicited app download. The raw URL
+                # is never stored here: only the URL host's one-way hash enters
+                # the moderator-only pattern queue, and it cannot affect a scan
+                # until the report itself is confirmed.
+                if report.get("entity_type") == "url" and report.get("risk_pattern") == "unsolicited_app_download":
+                    host = self.url_pattern_host(report["entity_value"])
+                    if host:
+                        await client.post(
+                            f"{self.url}/rest/v1/report_url_patterns",
+                            headers={**headers, "Prefer": "return=minimal"},
+                            json={"report_id": report_id, "host_hash": self.identifier_hash(host), "pattern": "unsolicited_app_download"},
+                        )
 
                 # Enrich projects that have the structured-report migration. An
                 # older project still keeps the safe, moderation-only core report.

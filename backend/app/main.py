@@ -99,6 +99,10 @@ async def analyze_link(payload: LinkRequest, request: Request) -> Assessment:
     if confirmed_url_reports:
         signals.append(f"Matched {confirmed_url_reports} confirmed community report(s) for this URL")
         score = max(score, min(95, 62 + confirmed_url_reports * 8))
+    confirmed_pattern = await repository.confirmed_url_pattern(intelligence.canonical_host or "")
+    if confirmed_pattern == "unsolicited_app_download":
+        signals.append("Matched a moderator-confirmed unsolicited app-download pattern for this host")
+        score = max(score, 88)
     intelligence_signals, intelligence_score = intelligence_risk_signals(intelligence)
     signals.extend(intelligence_signals)
     score = max(score, intelligence_score)
@@ -130,6 +134,8 @@ async def analyze_link(payload: LinkRequest, request: Request) -> Assessment:
         signals.append("Host is a verified provider or trusted reference domain; model-only URL screening was not used as risk evidence")
     unsafe, threat_types = None, []
     source = f"{feed_result.source}+external-reported-source" if external_observation else feed_result.source
+    if confirmed_pattern:
+        source = f"{source}+moderated-url-pattern"
     # Google Web Risk remains implemented for a later billing-enabled release.
     # The zero-fee feeds and Python engine are the default starting architecture.
     if web_risk.enabled:

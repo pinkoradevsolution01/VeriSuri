@@ -230,6 +230,7 @@ function Report({ navigate }: { navigate: (view: View) => void }) {
   const [amountRange, setAmountRange] = useState<'under_1000' | '1000_4999' | '5000_19999' | '20000_99999' | '100000_plus' | 'not_stated'>('not_stated')
   const [incidentAt, setIncidentAt] = useState('')
   const [incidentChannel, setIncidentChannel] = useState<'sms' | 'messaging_app' | 'social_media' | 'email' | 'call' | 'website' | 'marketplace' | 'other'>('sms')
+  const [riskPattern, setRiskPattern] = useState<'none' | 'unsolicited_app_download'>('none')
   const [evidence, setEvidence] = useState('')
   const [sample, setSample] = useState('')
   const [safe, setSafe] = useState(false)
@@ -246,10 +247,10 @@ function Report({ navigate }: { navigate: (view: View) => void }) {
     if (consent && sample.trim().length < 30) return setNotice('Add a redacted sample of at least 30 characters, or turn off optional model consent.')
     setLoading(true)
     try {
-      await submitScamReport({ entityType, entityValue, narrative, scamType, paymentProvider, amountRange, incidentAt, incidentChannel, redactedEvidence: evidence, privacyNoticeVersion: PRIVACY_NOTICE_VERSION, acknowledgesSafeSubmission: safe, trainingConsent: consent, redactedTrainingSample: sample, publicContributorConsent: publicContributor })
+      await submitScamReport({ entityType, entityValue, narrative, scamType, paymentProvider, amountRange, incidentAt, incidentChannel, riskPattern: entityType === 'url' ? riskPattern : 'none', redactedEvidence: evidence, privacyNoticeVersion: PRIVACY_NOTICE_VERSION, acknowledgesSafeSubmission: safe, trainingConsent: consent, redactedTrainingSample: sample, publicContributorConsent: publicContributor })
       setNotice('Report submitted for moderation. Similar identifier matches are flagged for moderator review; this report cannot affect community matching until confirmed.')
       setSubmitted(true)
-      setEntityValue(''); setNarrative(''); setEvidence(''); setSample(''); setSafe(false); setConsent(false); setPublicContributor(true)
+      setEntityValue(''); setNarrative(''); setEvidence(''); setSample(''); setRiskPattern('none'); setSafe(false); setConsent(false); setPublicContributor(true)
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Unable to submit the report.') } finally { setLoading(false) }
   }
   return <main className="screen tool-screen">
@@ -264,6 +265,7 @@ function Report({ navigate }: { navigate: (view: View) => void }) {
         <label>Payment provider<select value={paymentProvider} onChange={event => setPaymentProvider(event.target.value as typeof paymentProvider)}><option value="not_applicable">No payment / not stated</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="bank">Bank transfer</option><option value="card">Card</option><option value="crypto">Crypto</option></select></label>
         <label>Amount range<select value={amountRange} onChange={event => setAmountRange(event.target.value as typeof amountRange)}><option value="not_stated">Not stated</option><option value="under_1000">Under PHP 1,000</option><option value="1000_4999">PHP 1,000–4,999</option><option value="5000_19999">PHP 5,000–19,999</option><option value="20000_99999">PHP 20,000–99,999</option><option value="100000_plus">PHP 100,000+</option></select></label>
         <label>How it reached you<select value={incidentChannel} onChange={event => setIncidentChannel(event.target.value as typeof incidentChannel)}><option value="sms">SMS</option><option value="messaging_app">Messaging app</option><option value="social_media">Social media</option><option value="email">Email</option><option value="call">Phone call</option><option value="website">Website</option><option value="marketplace">Marketplace</option><option value="other">Other</option></select></label>
+        {entityType === 'url' && <label>Observed link behavior<select value={riskPattern} onChange={event => setRiskPattern(event.target.value as typeof riskPattern)}><option value="none">No specific behavior selected</option><option value="unsolicited_app_download">Prompted or caused an unsolicited app download</option></select></label>}
         <label className="report-field-wide" htmlFor="incident-time">When did it happen? (optional)<input id="incident-time" type="datetime-local" value={incidentAt} onChange={event => setIncidentAt(event.target.value)} /></label>
       </div>
       <label className="input-label" htmlFor="narrative">What happened?</label>
@@ -320,7 +322,7 @@ function Moderation({ navigate }: { navigate: (view: View) => void }) {
     <button className="secondary-action moderation-refresh" onClick={load} disabled={loading}>{loading ? 'Refreshing queue...' : 'Refresh queue'}</button>
     {loading ? <p className="privacy-note">Loading pending reports...</p> : loadError ? <section className="moderation-access-error" role="alert"><h2>Moderation queue is not available for this session</h2><p>{loadError}</p><p>Reports remain safely stored as pending. Complete the required access step, then refresh the queue.</p>{loadError.includes('MFA') && <button className="secondary-action" onClick={() => navigate('security')}>Open account security</button>}</section> : <section className="moderation-list">{queue.length ? queue.map(report => <article className="moderation-card" key={report.id}>
       <div className="moderation-meta"><b>{report.reported_entities.map(entity => `${entity.entity_type} ending ${entity.entity_last4 ?? 'hidden'}`).join(' / ')}</b><small>{new Date(report.created_at).toLocaleString()}</small></div>
-      <div className="moderation-details"><span>{report.scam_type.replace('_', ' ')}</span><span>{report.payment_provider.replace('_', ' ')}</span><span>{report.amount_range.replace(/_/g, ' ')}</span><span>{report.incident_channel.replace(/_/g, ' ')}</span>{report.incident_at && <span>{new Date(report.incident_at).toLocaleString()}</span>}</div>
+      <div className="moderation-details"><span>{report.scam_type.replace('_', ' ')}</span><span>{report.payment_provider.replace('_', ' ')}</span><span>{report.amount_range.replace(/_/g, ' ')}</span><span>{report.incident_channel.replace(/_/g, ' ')}</span>{report.risk_pattern === 'unsolicited_app_download' && <span>Unsolicited app download</span>}{report.incident_at && <span>{new Date(report.incident_at).toLocaleString()}</span>}</div>
       {report.duplicate_count > 0 && <p className="moderation-duplicate">Possible duplicate: {report.duplicate_count} existing pending or confirmed report(s) share this protected identifier. Review independently before deciding.</p>}
       <p>{report.narrative}</p>
       {report.redacted_evidence && <p className="moderation-evidence"><b>Redacted evidence:</b> {report.redacted_evidence}</p>}

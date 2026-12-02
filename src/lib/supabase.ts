@@ -219,6 +219,7 @@ export type ReportSubmission = {
   amountRange?: 'under_1000' | '1000_4999' | '5000_19999' | '20000_99999' | '100000_plus' | 'not_stated'
   incidentAt?: string
   incidentChannel?: 'sms' | 'messaging_app' | 'social_media' | 'email' | 'call' | 'website' | 'marketplace' | 'other'
+  riskPattern?: 'none' | 'unsolicited_app_download'
   redactedEvidence?: string
   privacyNoticeVersion: string
   acknowledgesSafeSubmission: boolean
@@ -241,6 +242,7 @@ export type ModerationReport = {
   duplicate_of: string | null
   privacy_notice_version: string
   training_consent: boolean
+  risk_pattern: 'none' | 'unsolicited_app_download'
   reported_entities: { entity_type: ReportEntityType; entity_last4: string | null }[]
   training_examples: { id: string; text_redacted: string; status: string }[]
 }
@@ -269,6 +271,7 @@ export async function submitScamReport(submission: ReportSubmission) {
       amount_range: submission.amountRange ?? 'not_stated',
       incident_at: submission.incidentAt || null,
       incident_channel: submission.incidentChannel ?? 'other',
+      risk_pattern: submission.riskPattern ?? 'none',
       redacted_evidence: submission.redactedEvidence?.trim() || null,
       privacy_notice_version: submission.privacyNoticeVersion,
       acknowledges_safe_submission: submission.acknowledgesSafeSubmission,
