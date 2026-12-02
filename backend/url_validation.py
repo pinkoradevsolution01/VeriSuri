@@ -80,4 +80,20 @@ def url_release_failures(metrics: dict, *, min_f1: float = .80, min_recall: floa
             failures.append(f"URL model {label} is below {threshold}")
     if metrics.get("false_positive_rate", 1) > max_false_positive_rate:
         failures.append(f"URL model false-positive rate exceeds {max_false_positive_rate}")
+    phishing = metrics.get("by_scam_type", {}).get("phishing", {})
+    if phishing.get("scam_test_rows", 0) < 30:
+        failures.append("phishing held-out evaluation must contain at least 30 phishing URLs")
+    elif phishing.get("recall", 0) < min_recall:
+        failures.append(f"phishing URL recall is below {min_recall}")
+    unknown = metrics.get("unknown_link_performance", {})
+    if not unknown.get("available") or not unknown.get("unseen_hostname_holdout"):
+        failures.append("unknown-link URL evaluation is missing")
+    elif unknown.get("test_rows", 0) < 100:
+        failures.append("unknown-link URL evaluation must contain at least 100 records")
+    else:
+        for key, threshold, label in (("f1", min_f1, "F1"), ("recall", min_recall, "recall"), ("precision", min_precision, "precision")):
+            if unknown.get(key, 0) < threshold:
+                failures.append(f"unknown-link URL {label} is below {threshold}")
+        if unknown.get("false_positive_rate", 1) > max_false_positive_rate:
+            failures.append(f"unknown-link URL false-positive rate exceeds {max_false_positive_rate}")
     return failures

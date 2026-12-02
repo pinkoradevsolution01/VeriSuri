@@ -78,7 +78,9 @@ class UrlSafetyTests(unittest.TestCase):
         self.assertGreaterEqual(score, 75)
 
     def test_url_model_release_requires_real_evaluation_evidence(self):
-        failures = url_release_failures({"version": "verisuri-url-v1", "dataset_validation": {"production_eligible": True}, "test_rows": 100, "evaluation_protocol": {"holdout_digest": "digest"}, "f1": .9, "recall": .9, "precision": .9, "false_positive_rate": .01})
+        unknown = {"available": True, "unseen_hostname_holdout": True, "test_rows": 100, "f1": .9, "recall": .9, "precision": .9, "false_positive_rate": .01}
+        phishing = {"scam_test_rows": 30, "recall": .9}
+        failures = url_release_failures({"version": "verisuri-url-v1", "dataset_validation": {"production_eligible": True}, "test_rows": 100, "evaluation_protocol": {"holdout_digest": "digest"}, "f1": .9, "recall": .9, "precision": .9, "false_positive_rate": .01, "by_scam_type": {"phishing": phishing}, "unknown_link_performance": unknown})
         self.assertEqual(failures, [])
         self.assertTrue(url_release_failures({"version": "verisuri-url-v1"}))
 

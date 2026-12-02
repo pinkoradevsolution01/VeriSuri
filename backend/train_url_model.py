@@ -65,12 +65,28 @@ def main() -> None:
     model.fit(train_x, train_y)
     probabilities = model.predict_proba(test_x)[:, 1].tolist()
     holdout = [hashlib.sha256(value.encode("utf-8")).hexdigest() for value in test_x]
+    phishing_positions = [index for index, row_index in enumerate(test_indexes) if rows[row_index]["scam_type"] == "phishing"]
+    by_scam_type = {
+        "phishing": {
+            "scam_test_rows": len(phishing_positions),
+            "test_rows": len(test_y),
+            **metrics_for(test_y, probabilities),
+        }
+    }
     metrics = {
         "version": args.version, "model_kind": "url-phishing", "release_status": "candidate",
         "dataset_rows": len(rows), "train_rows": len(train_x), "test_rows": len(test_x),
-        **metrics_for(test_y, probabilities), "dataset_validation": validation,
+        **metrics_for(test_y, probabilities), "by_scam_type": by_scam_type,
+        "unknown_link_performance": {
+            "available": True,
+            "test_rows": len(test_y),
+            **metrics_for(test_y, probabilities),
+            "unseen_hostname_holdout": True,
+            "privacy_note": "The URL-model test partition contains only hostnames absent from training. Only aggregate metrics are retained.",
+        },
+        "dataset_validation": validation,
         "evaluation_protocol": {
-            "holdout": "Stratified group holdout by hostname; no hostname appears in both training and test partitions.",
+            "holdout": "Stratified group holdout by hostname; no hostname appears in both training and test partitions. This is the unknown-link performance evaluation.",
             "holdout_digest": hashlib.sha256("\n".join(sorted(holdout)).encode("utf-8")).hexdigest(),
             "calibration": "Sigmoid calibration with three folds fitted only on the training partition.",
         },

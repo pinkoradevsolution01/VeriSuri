@@ -66,6 +66,12 @@ async def health() -> dict[str, str | bool]:
         **threat_feeds.status,
     }
 
+
+@app.get("/api/v1/model-evaluation")
+async def model_evaluation() -> dict:
+    """Public aggregate evidence for an approved message model, never private samples."""
+    return detector.public_evaluation_summary()
+
 @app.post("/api/v1/analyze/message", response_model=Assessment)
 async def analyze_message(payload: MessageRequest) -> Assessment: return detector.analyze(payload.text)
 

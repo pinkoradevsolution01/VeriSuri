@@ -12,6 +12,7 @@ REQUIRED_COLUMNS = {"text", "label", "language", "scam_type", "source", "consent
 SUPPORTED_LANGUAGES = {"en", "fil", "taglish"}
 POSITIVE_SCAM_TYPES = {"phishing", "impersonation", "investment", "marketplace", "job", "loan", "delivery", "romance", "other"}
 LEGITIMATE_SCAM_TYPE = "legitimate"
+URL_IN_TEXT = re.compile(r"(?i)\b(?:https?|hxxps?)://[^\s<>\"']+")
 
 
 class DatasetValidationError(ValueError):
@@ -21,6 +22,15 @@ class DatasetValidationError(ValueError):
 def _fingerprint(text: str) -> str:
     normalized = re.sub(r"\s+", " ", text.strip().casefold())
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _urls_in_text(text: str) -> set[str]:
+    """Return normalized URL tokens without fetching or retaining message text."""
+    urls: set[str] = set()
+    for match in URL_IN_TEXT.findall(text):
+        value = match.replace("hxxps://", "https://").replace("hxxp://", "http://").replace("[.]", ".")
+        urls.add(value.rstrip(".,;:!?)]}\"'").casefold())
+    return urls
 
 
 def load_permissioned_rows(
@@ -100,3 +110,47 @@ def load_permissioned_rows(
         "dataset_digest": hashlib.sha256("\n".join(sorted(fingerprints)).encode("utf-8")).hexdigest(),
         "privacy_note": "Only aggregate counts and irreversible message fingerprints are stored in this report. Every release-candidate row has consent and moderation references.",
     }
+
+
+def load_unknown_link_evaluation_rows(
+    dataset: Path,
+    training_rows: list[dict[str, str]],
+    *,
+    minimum_rows: int = 60,
+    minimum_per_language: int = 10,
+    minimum_per_class_language: int = 3,
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """Load an independent, permissioned challenge set containing unseen links.
+
+    This is deliberately a separate dataset: a high training or ordinary holdout
+    score does not demonstrate how a message model behaves on links it has never
+    encountered. Only aggregate metadata leaves this function.
+    """
+    rows, validation = load_permissioned_rows(
+        dataset,
+        minimum_rows=minimum_rows,
+        minimum_per_language=minimum_per_language,
+        minimum_per_class_language=minimum_per_class_language,
+        minimum_per_scam_type=0,
+    )
+    training_fingerprints = {_fingerprint(row["text"]) for row in training_rows}
+    challenge_fingerprints = {_fingerprint(row["text"]) for row in rows}
+    if training_fingerprints & challenge_fingerprints:
+        raise DatasetValidationError("Unknown-link evaluation records must not duplicate model-training messages.")
+
+    training_urls = {url for row in training_rows for url in _urls_in_text(row["text"])}
+    challenge_url_sets = [_urls_in_text(row["text"]) for row in rows]
+    if any(not urls for urls in challenge_url_sets):
+        raise DatasetValidationError("Unknown-link evaluation records must each include at least one URL.")
+    challenge_urls = set().union(*challenge_url_sets)
+    if training_urls & challenge_urls:
+        raise DatasetValidationError("Unknown-link evaluation URLs overlap the model-training dataset.")
+
+    validation.update({
+        "purpose": "Independent unknown-link challenge evaluation",
+        "independent_from_training": True,
+        "unknown_url_count": len(challenge_urls),
+        "training_url_overlap_count": 0,
+        "privacy_note": "Only aggregate counts and irreversible fingerprints are stored. The challenge set is independent from model-training messages and URL tokens.",
+    })
+    return rows, validation

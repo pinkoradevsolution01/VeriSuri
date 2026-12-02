@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 
 
+REQUIRED_LANGUAGES = ("en", "fil", "taglish")
+
+
 def release_failures(metrics: dict, *, min_f1: float, min_recall: float, min_precision: float, max_false_positive_rate: float) -> list[str]:
     failures: list[str] = []
     if "demo" in str(metrics.get("version", "")).casefold() or "synthetic" in str(metrics.get("version", "")).casefold():
@@ -16,7 +19,14 @@ def release_failures(metrics: dict, *, min_f1: float, min_recall: float, min_pre
         failures.append("held-out test set must contain at least 60 records")
     if not metrics.get("evaluation_protocol", {}).get("holdout_digest"):
         failures.append("held-out evaluation evidence is missing")
-    scopes = {"overall": metrics, **metrics.get("by_language", {})}
+    scopes = {"overall": metrics}
+    language_results = metrics.get("by_language", {})
+    for language in REQUIRED_LANGUAGES:
+        result = language_results.get(language)
+        if not isinstance(result, dict):
+            failures.append(f"{language} held-out evaluation is missing")
+        else:
+            scopes[language] = result
     for scope, result in scopes.items():
         if scope != "overall" and result.get("test_rows", 0) < 10:
             failures.append(f"{scope} has fewer than 10 held-out test records")
@@ -30,9 +40,11 @@ def release_failures(metrics: dict, *, min_f1: float, min_recall: float, min_pre
         if result.get("false_positive_rate", 1) > max_false_positive_rate:
             failures.append(f"{scope} false-positive rate exceeds {max_false_positive_rate}")
     scam_type_results = metrics.get("by_scam_type", {})
-    if not scam_type_results:
-        failures.append("per-scam-type held-out evaluation is missing")
-    for scam_type, result in scam_type_results.items():
+    for scam_type in ("phishing", "impersonation", "investment", "marketplace", "job", "loan", "delivery", "romance", "other"):
+        result = scam_type_results.get(scam_type)
+        if not isinstance(result, dict):
+            failures.append(f"{scam_type} held-out evaluation is missing")
+            continue
         if result.get("scam_test_rows", 0) < 10:
             failures.append(f"{scam_type} has fewer than 10 held-out scam records")
             continue
@@ -42,6 +54,24 @@ def release_failures(metrics: dict, *, min_f1: float, min_recall: float, min_pre
             failures.append(f"{scam_type} precision is below {min_precision}")
         if result.get("false_positive_rate", 1) > max_false_positive_rate:
             failures.append(f"{scam_type} false-positive rate exceeds {max_false_positive_rate}")
+    unknown = metrics.get("unknown_link_performance", {})
+    if not unknown.get("available"):
+        failures.append("independent unknown-link evaluation is missing")
+    elif not unknown.get("dataset_validation", {}).get("independent_from_training"):
+        failures.append("unknown-link evaluation is not verified as independent from training")
+    else:
+        if unknown.get("test_rows", 0) < 60:
+            failures.append("unknown-link evaluation must contain at least 60 records")
+        for metric, minimum, label in (("f1", min_f1, "F1"), ("recall", min_recall, "recall"), ("precision", min_precision, "precision")):
+            if unknown.get(metric, 0) < minimum:
+                failures.append(f"unknown-link {label} is below {minimum}")
+        if unknown.get("false_positive_rate", 1) > max_false_positive_rate:
+            failures.append(f"unknown-link false-positive rate exceeds {max_false_positive_rate}")
+        unknown_languages = unknown.get("by_language", {})
+        for language in REQUIRED_LANGUAGES:
+            result = unknown_languages.get(language)
+            if not isinstance(result, dict) or result.get("test_rows", 0) < 10:
+                failures.append(f"unknown-link {language} evaluation has fewer than 10 records")
     return failures
 
 

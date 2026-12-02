@@ -3,6 +3,7 @@ from pathlib import Path
 import joblib
 from backend.app.schemas import Assessment, AssessmentExplanation, HighlightedSignal, RiskLevel
 from backend.app.services.rules import message_evidence
+from backend.evaluate import release_failures
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "verisuri_v1.joblib"
 METRICS_PATH = Path(__file__).resolve().parents[2] / "models" / "verisuri_v1.metrics.json"
@@ -13,16 +14,48 @@ class HybridDetector:
         self.model = None
         self.version = "verisuri-rules-v1"
         self.model_release_approved = False
+        self._evaluation_metrics: dict | None = None
         # A demo or unreviewed local artifact must never influence a live score.
         if MODEL_PATH.exists() and METRICS_PATH.exists():
             try:
                 metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-                if metrics.get("release_status") == "approved" and metrics.get("dataset_validation", {}).get("production_eligible"):
+                failures = release_failures(metrics, min_f1=.80, min_recall=.85, min_precision=.80, max_false_positive_rate=.10)
+                if metrics.get("release_status") == "approved" and not failures:
                     self.model = joblib.load(MODEL_PATH)
                     self.version = str(metrics.get("version", "verisuri-hybrid-v1"))
                     self.model_release_approved = True
+                    self._evaluation_metrics = metrics
             except Exception:
                 self.model = None
+
+    def public_evaluation_summary(self) -> dict:
+        """Publish only aggregate release evidence; raw messages never leave storage."""
+        if not self._evaluation_metrics:
+            return {
+                "available": False,
+                "message": "No approved text model evaluation is deployed. VeriSuri is using transparent rules-based screening.",
+            }
+        metrics = self._evaluation_metrics
+        fields = ("test_rows", "accuracy", "precision", "recall", "f1", "false_positive_rate", "brier_score", "roc_auc")
+        scope = lambda values: {field: values[field] for field in fields if field in values}
+        unknown = metrics.get("unknown_link_performance", {})
+        return {
+            "available": True,
+            "model_version": self.version,
+            "release_status": "approved",
+            "overall": scope(metrics),
+            "by_language": {name: scope(values) for name, values in metrics.get("by_language", {}).items()},
+            "by_scam_type": {
+                name: {field: values[field] for field in (*fields, "scam_test_rows") if field in values}
+                for name, values in metrics.get("by_scam_type", {}).items()
+            },
+            "unknown_link_performance": {
+                **scope(unknown),
+                "by_language": {name: scope(values) for name, values in unknown.get("by_language", {}).items()},
+            },
+            "privacy_note": "Published values are aggregate evaluation metrics only; no training or test messages, URLs, identifiers, consent references, or moderation references are exposed.",
+        }
+
     def analyze(self, text: str) -> Assessment:
         signals, rule_score, matches = message_evidence(text)
         highlights = [HighlightedSignal(start=start, end=end, text=snippet, label=label, source="VeriSuri Filipino/English local rules") for start, end, snippet, label in matches]

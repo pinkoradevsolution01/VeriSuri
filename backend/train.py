@@ -18,7 +18,7 @@ from sklearn.pipeline import Pipeline
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend.validation import POSITIVE_SCAM_TYPES, load_permissioned_rows
+from backend.validation import POSITIVE_SCAM_TYPES, load_permissioned_rows, load_unknown_link_evaluation_rows
 
 
 def metrics_for(labels: list[int], probabilities: list[float]) -> dict[str, float]:
@@ -37,6 +37,15 @@ def metrics_for(labels: list[int], probabilities: list[float]) -> dict[str, floa
     }
 
 
+def segmented_metrics(rows: list[dict[str, str]], labels: list[int], probabilities: list[float]) -> dict[str, dict[str, float | int]]:
+    """Produce language slices without retaining the evaluated text."""
+    results: dict[str, dict[str, float | int]] = {}
+    for language in ("en", "fil", "taglish"):
+        positions = [index for index, row in enumerate(rows) if row["language"] == language]
+        results[language] = {"test_rows": len(positions), **metrics_for([labels[index] for index in positions], [probabilities[index] for index in positions])}
+    return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=Path, help="Permissioned moderated CSV with text,label,language,scam_type,source,consent_reference,moderation_reference")
@@ -44,6 +53,7 @@ def main() -> None:
     parser.add_argument("--metrics", type=Path, default=Path("backend/models/verisuri_v1.metrics.json"))
     parser.add_argument("--version", required=True, help="A reviewed release-candidate version, never a demo version")
     parser.add_argument("--minimum-rows", type=int, default=300)
+    parser.add_argument("--unknown-link-evaluation", type=Path, help="Independent permissioned CSV of unseen-link messages. Required before approval, but not before creating a candidate.")
     args = parser.parse_args()
     if "demo" in args.version.casefold() or "synthetic" in args.version.casefold():
         raise ValueError("Demo and synthetic versions cannot be trained as release candidates.")
@@ -60,10 +70,7 @@ def main() -> None:
     model = CalibratedClassifierCV(base, method="sigmoid", cv=3)
     model.fit(train_x, train_y)
     probabilities = model.predict_proba(test_x)[:, 1].tolist()
-    by_language: dict[str, dict[str, float | int]] = {}
-    for language in ("en", "fil", "taglish"):
-        positions = [index for index, row in enumerate(test_rows) if row["language"] == language]
-        by_language[language] = {"test_rows": len(positions), **metrics_for([test_y[index] for index in positions], [probabilities[index] for index in positions])}
+    by_language = segmented_metrics(test_rows, test_y, probabilities)
     by_scam_type: dict[str, dict[str, float | int]] = {}
     legitimate_positions = [index for index, row in enumerate(test_rows) if row["label"] == "0"]
     for scam_type in sorted(POSITIVE_SCAM_TYPES):
@@ -71,6 +78,21 @@ def main() -> None:
         positions = [*positive_positions, *legitimate_positions]
         by_scam_type[scam_type] = {"scam_test_rows": len(positive_positions), "test_rows": len(positions), **metrics_for([test_y[index] for index in positions], [probabilities[index] for index in positions])}
     holdout_hashes = [hashlib.sha256(row["text"].strip().casefold().encode("utf-8")).hexdigest() for row in test_rows]
+    unknown_link_performance: dict[str, object] = {
+        "available": False,
+        "reason": "An independent permissioned unknown-link evaluation CSV is required before this candidate can be approved.",
+    }
+    if args.unknown_link_evaluation:
+        unknown_rows, unknown_validation = load_unknown_link_evaluation_rows(args.unknown_link_evaluation, rows)
+        unknown_labels = [int(row["label"]) for row in unknown_rows]
+        unknown_probabilities = model.predict_proba([row["text"] for row in unknown_rows])[:, 1].tolist()
+        unknown_link_performance = {
+            "available": True,
+            "test_rows": len(unknown_rows),
+            **metrics_for(unknown_labels, unknown_probabilities),
+            "by_language": segmented_metrics(unknown_rows, unknown_labels, unknown_probabilities),
+            "dataset_validation": unknown_validation,
+        }
     metrics = {
         "version": args.version,
         "release_status": "candidate",
@@ -80,6 +102,7 @@ def main() -> None:
         **metrics_for(test_y, probabilities),
         "by_language": by_language,
         "by_scam_type": by_scam_type,
+        "unknown_link_performance": unknown_link_performance,
         "dataset_validation": validation,
         "evaluation_protocol": {
             "holdout": "Stratified 20% holdout by language and label; no holdout text is stored in model metadata.",
