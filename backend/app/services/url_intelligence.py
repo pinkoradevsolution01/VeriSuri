@@ -208,7 +208,10 @@ async def inspect_url(raw_url: str) -> LinkIntelligence:
     try:
         async with httpx.AsyncClient(timeout=4, follow_redirects=False, headers={"User-Agent": "VeriSuri-Link-Safety/1.0"}) as client:
             rdap_target = registrable_domain(host)
-            rdap = await client.get(f"https://rdap.org/domain/{rdap_target}")
+            # rdap.org delegates to an authoritative registry. Follow redirects
+            # only for this known RDAP lookup; submitted URLs remain manually
+            # checked one hop at a time against public-address safeguards.
+            rdap = await client.get(f"https://rdap.org/domain/{rdap_target}", follow_redirects=True)
             if rdap.status_code == 200:
                 for event in rdap.json().get("events", []):
                     if event.get("eventAction") == "registration" and isinstance(event.get("eventDate"), str):
