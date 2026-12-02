@@ -1,0 +1,24 @@
+VeriSuri can become one of the best by becoming the most trusted “what should I do now?” anti-scam product for Filipinos—not by claiming every URL is safe or unsafe.
+
+The path:
+1. Make detection measurable
+   Build permissioned Philippine English, Tagalog, and Taglish datasets; test every release by scam type; publish precision, recall, false-positive rate, and unknown-link performance. Do not activate a model merely because its training score looks high.
+2. Build real link intelligence
+   Combine moderated reports, phishing/malware feeds, domain age, TLS/DNS checks, redirect inspection, download-header detection, provider allowlists, and eventually a safe dynamic-analysis sandbox. Unknown links should remain “Use caution,” never “Safe.”
+3. Win on action, not only scoring
+   After every result, give the exact next step: stop payment, do not install, secure account, contact the provider through a verified directory, preserve evidence, and report to CICC/other official channels. This is what protects people when detection is uncertain.
+4. Become the trusted Philippine report network
+   Require moderation before reports affect matching, protect reporters with hashed identifiers and codenames, and rapidly confirm new patterns such as unsolicited app-download links.
+5. Build specialist Philippine knowledge
+   Maintain verified GCash, Maya, bank, telco, delivery, government, and social-platform references. Track local scam patterns, common Taglish wording, mule-account reports, fake job offers, lending scams, and app-download scams.
+6. Prove security and privacy
+   Complete independent security testing, rate-limit/abuse monitoring, audits, secure storage reviews, MFA, device/session controls, and accessibility testing. Use OWASP MASVS and backend security standards as the verification baseline. OWASP MASVS
+7. Test with real users and partners
+   Run pilot programs with schools, communities, e-wallet/bank safety teams, and local cybercrime organizations. Measure whether people avoid harmful actions after using VeriSuri.
+The core promise should be:
+“VeriSuri helps Filipinos pause, understand risk, and take the safest next step.”
+
+Not:
+“VeriSuri guarantees a link is safe.”
+
+That honest, evidence-based approach is what can make it genuinely excellent.

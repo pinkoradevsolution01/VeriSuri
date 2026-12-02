@@ -1,0 +1,47 @@
+To become genuinely strong, VeriSuri should focus less on “more scanners” and more on helping users take the right action safely.
+
+The best feature improvements, in order:
+Priority	Feature improvement	Why it matters
+1	Scam Action Plan	After every result, show exact next steps: don’t click, secure the affected account, save evidence, contact the provider through an official channel, and report the incident.
+2	Verified official-contact directory	Give users one safe button for each provider—GCash, Maya, banks, telcos—linking only to verified official help channels. Never use contacts supplied in the suspicious message. BSP likewise advises consumers to verify directly with their financial institution. BSP guidance
+3	Better explainability	Show exactly why a message/link was flagged: “contains OTP request,” “brand lookalike domain,” “confirmed report match,” and which threat source matched.
+4	Structured scam reporting	Add scam type, payment provider, amount range, time, channel, suspicious URL/number, and optional redacted evidence. Then detect duplicates for moderator review.
+5	Incident-recovery flow	A dedicated “I already sent money / shared OTP” flow with urgent steps, evidence checklist, provider contact path, and official reporting route. CICC promotes reporting online scams through Hotline 1326 and its reporting channels. CICC brochure
+6	Real moderated alerts	Publish only verified advisories with source, date, affected platform, region when appropriate, and expiry/review date.
+7	Tagalog and Taglish AI	Build a validated model that highlights suspicious message portions, understands Filipino phrasing, and shows calibrated confidence—not just a generic score.
+8	Link destination intelligence	Add safe URL normalization, redirect-chain analysis, lookalike/homograph detection, domain-age/reputation evidence, and official-domain allowlists. Do not open suspicious sites directly from the user’s device.
+9	Privacy-preserving recipient reputation	Match only hashed identifiers against confirmed moderated reports. Show “confirmed reports found” rather than exposing victims’ data or full account numbers.
+10	Evidence Vault	Let a victim store redacted screenshots, transaction references, timestamps, and notes; generate an evidence summary for a bank, e-wallet, CICC, PNP, or NBI complaint.
+
+
+My strongest recommendation for the next build is:
+
+“What should I do now?” incident-response flow
+
+It helps users even before the AI is mature, and it remains valuable even when detection is uncertain. It should appear after every high- or medium-risk result and include:
+1. Stop transaction / do not share OTP.
+2. Contact the provider through VeriSuri’s verified official directory.
+3. Save evidence.
+4. Submit a moderated VeriSuri report.
+5. Offer official reporting options such as CICC 1326 where appropriate.
+Avoid these mistakes:
+- Do not call a low score “safe.”
+- Do not expose report contributors’ identities or account numbers.
+- Do not use community reports without moderation.
+- Do not activate paid plans until payment verification and support processes are real.
+- Do not present AI scores as legal, banking, or law-enforcement conclusions.
+
+| Priority | Improvement | Purpose |
+|---|---|---|
+| 1 | Real payment integration | Keep Pro/Premium unavailable until Maya/QRPH payment, verification, refund, and support processes are real. |
+| 2 | Account security | Add optional MFA, session/device management, account activity, and stronger moderator/admin controls. |
+| 3 | Report appeals and corrections | Let people contest incorrect recipient reports; preserve a full moderation audit trail. |
+| 4 | Scam campaign detection | Group related reports, links, numbers, and brand impersonation patterns into one moderator-reviewed campaign. |
+| 5 | Regional intelligence map | Show aggregated, privacy-safe scam trends by region—never individual victim locations. |
+| 6 | Opt-in alerts | Add Web Push for verified urgent advisories, with platform and region preferences. |
+| 7 | Low-bandwidth/offline mode | Cache safety guidance, official contacts, local rules, and recent verified alerts for poor connectivity. |
+| 8 | Accessibility audit | Screen-reader testing, keyboard testing, larger-text support, contrast checks, and reduced-motion support. |
+| 9 | Performance optimization | Code-split the frontend; the production build currently warns that the JavaScript bundle is above 500 kB. |
+| 10 | Security monitoring | Add rate-limit monitoring, abuse detection, error tracking, dependency updates, and automated security checks. |
+| 11 | Data governance | Add a DPO/privacy contact, retention schedule, consent withdrawal, data export, and documented incident-response policy. |
+| 12 | Real Philippine AI release | Collect consented native `fil` and `taglish` examples, evaluate fairly, calibrate the model, and approve only when release gates pass. |
